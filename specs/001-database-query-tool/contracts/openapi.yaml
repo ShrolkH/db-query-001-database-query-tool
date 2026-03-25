@@ -1,0 +1,445 @@
+openapi: 3.0.3
+info:
+  title: 数据库查询工具 API
+  description: RESTful API for database query tool supporting multiple database connections (PostgreSQL, MySQL, Oracle, Dameng), metadata extraction, SQL queries, and natural language to SQL conversion
+  version: 1.1.0
+  contact:
+    name: API Support
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Development server
+
+paths:
+  /dbs:
+    get:
+      summary: 获取所有数据库连接
+      description: 返回所有已存储的数据库连接列表
+      operationId: listDatabases
+      tags:
+        - Databases
+      responses:
+        '200':
+          description: 成功返回数据库连接列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DatabaseConnection'
+
+  /dbs/{name}:
+    get:
+      summary: 获取数据库详情和元数据
+      description: 返回指定数据库的连接信息和元数据
+      operationId: getDatabase
+      tags:
+        - Databases
+      parameters:
+        - $ref: '#/components/parameters/DatabaseName'
+      responses:
+        '200':
+          description: 成功返回数据库详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      summary: 添加或更新数据库连接
+      description: 添加新的数据库连接或更新现有连接，自动触发元数据提取
+      operationId: upsertDatabase
+      tags:
+        - Databases
+      parameters:
+        - $ref: '#/components/parameters/DatabaseName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatabaseConnectionRequest'
+      responses:
+        '200':
+          description: 数据库连接已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseConnection'
+        '201':
+          description: 数据库连接已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseConnection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+    delete:
+      summary: 删除数据库连接
+      description: 删除指定的数据库连接及其元数据
+      operationId: deleteDatabase
+      tags:
+        - Databases
+      parameters:
+        - $ref: '#/components/parameters/DatabaseName'
+      responses:
+        '204':
+          description: 数据库连接已删除
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /dbs/{name}/query:
+    post:
+      summary: 执行 SQL 查询
+      description: 在指定数据库上执行 SQL SELECT 查询
+      operationId: executeQuery
+      tags:
+        - Queries
+      parameters:
+        - $ref: '#/components/parameters/DatabaseName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+      responses:
+        '200':
+          description: 查询执行成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /dbs/{name}/query/natural:
+    post:
+      summary: 自然语言生成 SQL
+      description: 使用 LLM 将自然语言问题转换为 SQL 查询
+      operationId: generateSqlFromNaturalLanguage
+      tags:
+        - Queries
+      parameters:
+        - $ref: '#/components/parameters/DatabaseName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NaturalLanguageQueryRequest'
+      responses:
+        '200':
+          description: SQL 生成成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NaturalLanguageQueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  parameters:
+    DatabaseName:
+      name: name
+      in: path
+      required: true
+      description: 数据库连接名称
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9_-]+$'
+        minLength: 1
+        maxLength: 100
+
+  schemas:
+    DatabaseType:
+      type: string
+      description: 支持的数据库类型
+      enum:
+        - postgresql
+        - mysql
+        - oracle
+        - dameng
+      example: postgresql
+
+    DatabaseConnection:
+      type: object
+      required:
+        - name
+        - url
+        - dbType
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          description: 数据库连接 ID
+          example: 1
+        name:
+          type: string
+          description: 数据库连接名称
+          example: my-postgres-db
+        url:
+          type: string
+          description: 数据库连接 URL
+          example: postgresql://user@localhost:5432/mydb
+        dbType:
+          $ref: '#/components/schemas/DatabaseType'
+        createdAt:
+          type: string
+          format: date-time
+          description: 创建时间
+        updatedAt:
+          type: string
+          format: date-time
+          description: 更新时间
+
+    DatabaseConnectionRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          description: 数据库连接 URL
+          example: postgresql://postgres:password@localhost:5432/postgres
+        dbType:
+          $ref: '#/components/schemas/DatabaseType'
+          description: 数据库类型，默认为 postgresql
+
+    DatabaseDetail:
+      allOf:
+        - $ref: '#/components/schemas/DatabaseConnection'
+        - type: object
+          properties:
+            metadata:
+              $ref: '#/components/schemas/DatabaseMetadata'
+
+    DatabaseMetadata:
+      type: object
+      required:
+        - tables
+        - views
+        - extractedAt
+      properties:
+        tables:
+          type: array
+          description: 数据库中的表
+          items:
+            $ref: '#/components/schemas/TableInfo'
+        views:
+          type: array
+          description: 数据库中的视图
+          items:
+            $ref: '#/components/schemas/TableInfo'
+        extractedAt:
+          type: string
+          format: date-time
+          description: 元数据提取时间
+
+    TableInfo:
+      type: object
+      required:
+        - schema
+        - name
+        - type
+        - columns
+      properties:
+        schema:
+          type: string
+          description: Schema 名称
+          example: public
+        name:
+          type: string
+          description: 表或视图名称
+          example: users
+        type:
+          type: string
+          enum: [table, view]
+          description: 类型（表或视图）
+        columns:
+          type: array
+          description: 列信息
+          items:
+            $ref: '#/components/schemas/ColumnInfo'
+
+    ColumnInfo:
+      type: object
+      required:
+        - name
+        - dataType
+        - isNullable
+        - position
+      properties:
+        name:
+          type: string
+          description: 列名
+          example: id
+        dataType:
+          type: string
+          description: 数据类型
+          example: integer
+        isNullable:
+          type: boolean
+          description: 是否可为空
+        defaultValue:
+          type: string
+          nullable: true
+          description: 默认值
+          example: "nextval('users_id_seq'::regclass)"
+        position:
+          type: integer
+          description: 列的位置（从 1 开始）
+          example: 1
+
+    QueryRequest:
+      type: object
+      required:
+        - sql
+      properties:
+        sql:
+          type: string
+          description: SQL SELECT 查询语句
+          example: SELECT * FROM users WHERE active = true
+          maxLength: 10000
+
+    QueryResponse:
+      type: object
+      required:
+        - columns
+        - rows
+        - rowCount
+        - executionTime
+      properties:
+        columns:
+          type: array
+          description: 列名数组
+          items:
+            type: string
+          example: ["id", "email", "createdAt"]
+        rows:
+          type: array
+          description: 查询结果行
+          items:
+            type: object
+            additionalProperties: true
+          example:
+            - id: 1
+              email: user@example.com
+              createdAt: "2025-01-01T00:00:00Z"
+            - id: 2
+              email: admin@example.com
+              createdAt: "2025-01-02T00:00:00Z"
+        rowCount:
+          type: integer
+          description: 返回的行数
+          example: 2
+        executionTime:
+          type: number
+          format: float
+          description: 执行时间（毫秒）
+          example: 45.3
+
+    NaturalLanguageQueryRequest:
+      type: object
+      required:
+        - prompt
+      properties:
+        prompt:
+          type: string
+          description: 自然语言问题
+          example: 查询所有活跃用户的邮箱
+          minLength: 1
+          maxLength: 1000
+
+    NaturalLanguageQueryResponse:
+      type: object
+      required:
+        - sql
+        - prompt
+      properties:
+        sql:
+          type: string
+          description: 生成的 SQL 查询
+          example: SELECT email FROM users WHERE active = true
+        prompt:
+          type: string
+          description: 原始自然语言问题
+          example: 查询所有活跃用户的邮箱
+
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: 错误消息
+        detail:
+          type: string
+          description: 详细错误信息
+        code:
+          type: string
+          description: 错误代码
+
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Invalid request
+            detail: SQL query must be a SELECT statement
+
+    NotFound:
+      description: 资源未找到
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Database not found
+            detail: No database connection with name 'my-db' exists
+
+    ValidationError:
+      description: 数据验证错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Validation error
+            detail: Invalid PostgreSQL connection URL
+
+    InternalServerError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            message: Internal server error
+            detail: Failed to connect to LLM service
+
+tags:
+  - name: Databases
+    description: 数据库连接管理
+  - name: Queries
+    description: SQL 查询和自然语言查询

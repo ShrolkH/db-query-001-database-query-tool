@@ -1,0 +1,61 @@
+{
+  "columns": [
+    "bomId",
+    "itemName",
+    "quantity"
+  ],
+  "rows": [
+    {
+      "bomId": "BOM-ASM-001",
+      "itemName": "气缸体",
+      "quantity": 1.0
+    },
+    {
+      "bomId": "BOM-ASM-001",
+      "itemName": "气缸套",
+      "quantity": 4.0
+    },
+    {
+      "bomId": "BOM-ASM-002",
+      "itemName": "气缸盖",
+      "quantity": 1.0
+    },
+    {
+      "bomId": "BOM-ASM-002",
+      "itemName": "气门",
+      "quantity": 16.0
+    },
+    {
+      "bomId": "BOM-ASM-002",
+      "itemName": "气门弹簧",
+      "quantity": 16.0
+    },
+    {
+      "bomId": "BOM-ASM-003",
+      "itemName": "曲轴",
+      "quantity": 1.0
+    },
+    {
+      "bomId": "BOM-ASM-003",
+      "itemName": "连杆",
+      "quantity": 4.0
+    },
+    {
+      "bomId": "BOM-ASM-004",
+      "itemName": "活塞",
+      "quantity": 1.0
+    },
+    {
+      "bomId": "BOM-ASM-004",
+      "itemName": "活塞环",
+      "quantity": 1.0
+    },
+    {
+      "bomId": "BOM-ASM-004",
+      "itemName": "活塞销",
+      "quantity": 1.0
+    }
+  ],
+  "rowCount": 10,
+  "exportedAt": "2026-01-05T14:15:15.769766"
+}

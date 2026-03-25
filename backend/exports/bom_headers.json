@@ -1,0 +1,46 @@
+{
+  "columns": [
+    "bomId",
+    "bomType",
+    "bomStatus"
+  ],
+  "rows": [
+    {
+      "bomId": "BOM-ENG-001",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-001",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-002",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-003",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-004",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-005",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    },
+    {
+      "bomId": "BOM-ASM-006",
+      "bomType": "MBOM",
+      "bomStatus": "Released"
+    }
+  ],
+  "rowCount": 7,
+  "exportedAt": "2026-01-05T09:27:58.674845"
+}

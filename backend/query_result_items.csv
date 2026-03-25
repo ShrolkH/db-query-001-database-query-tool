@@ -1,0 +1,11 @@
+﻿itemId,itemName,status
+ENG-001,汽车发动机总成,Released
+ASM-001,气缸体组件,Released
+ASM-002,气缸盖组件,Released
+ASM-003,曲轴连杆组件,Released
+ASM-004,活塞组件,Released
+ASM-005,进气系统组件,Released
+ASM-006,排气系统组件,Released
+PRT-001,气缸体,Released
+PRT-002,气缸套,Released
+PRT-003,气缸盖,Released

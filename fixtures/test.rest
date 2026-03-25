@@ -1,0 +1,818 @@
+###############################################################################
+# Database Query Tool - API 测试
+# 基于 OpenAPI 3.0.3 规范: specs/001-database-query-tool/contracts/openapi.yaml
+# 版本: 1.1.0 - 支持多数据库类型 (PostgreSQL, MySQL, Oracle, Dameng)
+###############################################################################
+# 使用 VS Code REST Client 扩展运行测试
+# 扩展: https://marketplace.visualstudio.com/items?itemName=humao.rest-client
+###############################################################################
+
+### 环境变量配置
+@baseUrl = http://localhost:8000/api/v1
+
+# PostgreSQL 配置
+@postgresDbName = my-postgres-db
+@postgresUrl = postgresql://liliangzi@localhost:5432/testdb
+
+# MySQL 配置
+@mysqlDbName = my-mysql-db
+@mysqlUrl = mysql://root:password@localhost:3306/testdb
+
+# Oracle 配置
+@oracleDbName = my-oracle-db
+@oracleUrl = oracle://system:password@localhost:1521/ORCL
+
+# 达梦数据库配置
+@damengDbName = my-dameng-db
+@damengUrl = dameng://SYSDBA:password@localhost:5236
+
+###############################################################################
+# 健康检查 (非 OpenAPI 规范，用于验证服务状态)
+###############################################################################
+
+### 健康检查
+# @name healthCheck
+GET http://localhost:8000/health
+
+###############################################################################
+# Databases - 数据库连接管理
+###############################################################################
+
+### =========================================================================
+### GET /dbs - listDatabases
+### 获取所有数据库连接
+### 响应: 200 - DatabaseConnection[]
+### =========================================================================
+
+### [listDatabases] 获取所有数据库连接列表
+# @name listDatabases
+GET {{baseUrl}}/dbs
+
+###############################################################################
+# PostgreSQL 数据库测试
+###############################################################################
+
+### =========================================================================
+### PUT /dbs/{name} - upsertDatabase (PostgreSQL)
+### 添加或更新 PostgreSQL 数据库连接
+### 参数: name (path) - 数据库连接名称, pattern: ^[a-zA-Z0-9_-]+$, 1-100字符
+### 请求体: DatabaseConnectionRequest { url: string, dbType?: DatabaseType }
+### 响应: 201 - 创建成功, 200 - 更新成功, 400 - BadRequest, 422 - ValidationError
+### =========================================================================
+
+### [upsertDatabase] 创建 PostgreSQL 数据库连接 - 期望响应 201
+# @name createPostgresDb
+PUT {{baseUrl}}/dbs/{{postgresDbName}}
+Content-Type: application/json
+
+{
+    "url": "{{postgresUrl}}",
+    "dbType": "postgresql"
+}
+
+### [upsertDatabase] 创建 PostgreSQL 连接 (不指定 dbType，使用默认值) - 期望响应 201
+# @name createPostgresDbDefault
+PUT {{baseUrl}}/dbs/postgres-default-type
+Content-Type: application/json
+
+{
+    "url": "{{postgresUrl}}"
+}
+
+### [getDatabase] 获取 PostgreSQL 数据库详情 - 期望 200
+# @name getPostgresDb
+GET {{baseUrl}}/dbs/{{postgresDbName}}
+
+### [executeQuery] 在 PostgreSQL 上执行查询 - 期望 200
+# @name executePostgresQuery
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema = 'public' LIMIT 10"
+}
+
+###############################################################################
+# MySQL 数据库测试
+###############################################################################
+
+### =========================================================================
+### PUT /dbs/{name} - upsertDatabase (MySQL)
+### 添加或更新 MySQL 数据库连接
+### =========================================================================
+
+### [upsertDatabase] 创建 MySQL 数据库连接 - 期望响应 201
+# @name createMysqlDb
+PUT {{baseUrl}}/dbs/{{mysqlDbName}}
+Content-Type: application/json
+
+{
+    "url": "{{mysqlUrl}}",
+    "dbType": "mysql"
+}
+
+### [getDatabase] 获取 MySQL 数据库详情和元数据 - 期望 200
+# @name getMysqlDb
+GET {{baseUrl}}/dbs/{{mysqlDbName}}
+
+### [executeQuery] 在 MySQL 上执行简单查询 - 期望 200
+# @name executeMysqlSimpleQuery
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT 1 AS id, 'hello mysql' AS message"
+}
+
+### [executeQuery] 在 MySQL 上查询表信息 - 期望 200
+# @name executeMysqlTablesQuery
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') LIMIT 10"
+}
+
+### [executeQuery] 在 MySQL 上执行聚合查询 - 期望 200
+# @name executeMysqlAggregateQuery
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT TABLE_SCHEMA, COUNT(*) AS table_count FROM information_schema.TABLES GROUP BY TABLE_SCHEMA ORDER BY table_count DESC LIMIT 5"
+}
+
+### [generateSql] MySQL 自然语言查询 - 期望 200
+# @name generateMysqlSql
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询所有用户表的结构信息"
+}
+
+###############################################################################
+# 导出功能测试
+###############################################################################
+
+### =========================================================================
+### POST /dbs/{name}/query/export - exportQuery
+### 执行查询并导出结果为 CSV 或 JSON 文件
+### =========================================================================
+
+### [exportQuery] 导出查询结果为 CSV - 期望 200
+# @name exportMysqlCsv
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/export
+Content-Type: application/json
+
+{
+    "sql": "SELECT item_id, item_name, status FROM items LIMIT 10",
+    "format": "csv"
+}
+
+### [exportQuery] 导出查询结果为 JSON - 期望 200
+# @name exportMysqlJson
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/export
+Content-Type: application/json
+
+{
+    "sql": "SELECT item_id, item_name, status FROM items LIMIT 10",
+    "format": "json"
+}
+
+### [exportQuery] 导出查询结果为 CSV 带自定义文件名 - 期望 200
+# @name exportMysqlCsvCustomFilename
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/export
+Content-Type: application/json
+
+{
+    "sql": "SELECT bom_id, item_revision_id, bom_type FROM bom_headers",
+    "format": "csv",
+    "filename": "bom_headers_export.csv"
+}
+
+### [exportQuery] 导出 BOM 结构数据为 JSON - 期望 200
+# @name exportBomJson
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/export
+Content-Type: application/json
+
+{
+    "sql": "SELECT bh.bom_id, i.item_name, bl.quantity FROM bom_headers bh JOIN item_revisions ir ON bh.item_revision_id = ir.id JOIN items i ON ir.item_id = i.id JOIN bom_lines bl ON bh.id = bl.bom_header_id WHERE bh.bom_id = 'BOM-ENG-001' LIMIT 5",
+    "format": "json",
+    "filename": "engine_bom.json"
+}
+
+### [exportQuery] PostgreSQL 导出为 CSV - 期望 200
+# @name exportPostgresCsv
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query/export
+Content-Type: application/json
+
+{
+    "sql": "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema = 'public' LIMIT 10",
+    "format": "csv"
+}
+
+###############################################################################
+# 自然语言执行并导出测试
+###############################################################################
+
+### =========================================================================
+### POST /dbs/{name}/query/natural/execute - executeNaturalQuery
+### 执行自然语言查询，支持自动导出
+### =========================================================================
+
+### [executeNaturalQuery] 自然语言查询（不导出）- 期望 200
+# @name executeNaturalQueryNoExport
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/natural/execute
+Content-Type: application/json
+
+{
+    "prompt": "查询所有物料类型"
+}
+
+### [executeNaturalQuery] 自然语言查询并导出为CSV - 期望 200 (返回文件)
+# @name executeNaturalQueryExportCsv
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/natural/execute
+Content-Type: application/json
+
+{
+    "prompt": "查询所有物料类型并导出为CSV"
+}
+
+### [executeNaturalQuery] 自然语言查询并导出为JSON - 期望 200 (返回文件)
+# @name executeNaturalQueryExportJson
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/natural/execute
+Content-Type: application/json
+
+{
+    "prompt": "查询BOM结构信息，保存为json"
+}
+
+### [executeNaturalQuery] 英文自然语言导出 - 期望 200 (返回文件)
+# @name executeNaturalQueryEnglishExport
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/natural/execute
+Content-Type: application/json
+
+{
+    "prompt": "list all items and export to csv"
+}
+
+###############################################################################
+# 智能查询测试 (带导出建议)
+###############################################################################
+
+### =========================================================================
+### POST /dbs/{name}/query/smart - smartQuery
+### 执行查询并返回带导出建议的结果
+### =========================================================================
+
+### [smartQuery] 智能查询 - 期望 200 (包含 suggestExport)
+# @name smartQueryBasic
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/smart
+Content-Type: application/json
+
+{
+    "sql": "SELECT * FROM items LIMIT 10"
+}
+
+### [smartQuery] 智能查询带提示 - 期望 200 (包含建议文件名)
+# @name smartQueryWithHint
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/smart
+Content-Type: application/json
+
+{
+    "sql": "SELECT * FROM bom_headers",
+    "queryHint": "bom_headers"
+}
+
+### [smartQuery] 智能查询多列结果 - 期望 200 (导出原因包含列数)
+# @name smartQueryManyColumns
+POST {{baseUrl}}/dbs/{{mysqlDbName}}/query/smart
+Content-Type: application/json
+
+{
+    "sql": "SELECT bh.id, bh.bom_id, bh.bom_type, bh.bom_status, bh.description, bh.created_at, bh.updated_at, ir.revision FROM bom_headers bh JOIN item_revisions ir ON bh.item_revision_id = ir.id",
+    "queryHint": "bom_with_revision"
+}
+
+###############################################################################
+# Oracle 数据库测试
+###############################################################################
+
+### =========================================================================
+### PUT /dbs/{name} - upsertDatabase (Oracle)
+### 添加或更新 Oracle 数据库连接
+### =========================================================================
+
+### [upsertDatabase] 创建 Oracle 数据库连接 - 期望响应 201
+# @name createOracleDb
+PUT {{baseUrl}}/dbs/{{oracleDbName}}
+Content-Type: application/json
+
+{
+    "url": "{{oracleUrl}}",
+    "dbType": "oracle"
+}
+
+### [getDatabase] 获取 Oracle 数据库详情和元数据 - 期望 200
+# @name getOracleDb
+GET {{baseUrl}}/dbs/{{oracleDbName}}
+
+### [executeQuery] 在 Oracle 上执行简单查询 - 期望 200
+# @name executeOracleSimpleQuery
+POST {{baseUrl}}/dbs/{{oracleDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT 1 AS id, 'hello oracle' AS message FROM DUAL"
+}
+
+### [executeQuery] 在 Oracle 上查询表信息 - 期望 200
+# @name executeOracleTablesQuery
+POST {{baseUrl}}/dbs/{{oracleDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT OWNER, TABLE_NAME FROM ALL_TABLES WHERE ROWNUM <= 10"
+}
+
+### [executeQuery] 在 Oracle 上查询列信息 - 期望 200
+# @name executeOracleColumnsQuery
+POST {{baseUrl}}/dbs/{{oracleDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM ALL_TAB_COLUMNS WHERE ROWNUM <= 20"
+}
+
+### [generateSql] Oracle 自然语言查询 - 期望 200
+# @name generateOracleSql
+POST {{baseUrl}}/dbs/{{oracleDbName}}/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询当前用户下所有表的数量"
+}
+
+###############################################################################
+# 达梦数据库测试
+###############################################################################
+
+### =========================================================================
+### PUT /dbs/{name} - upsertDatabase (Dameng)
+### 添加或更新达梦数据库连接
+### 注意: 需要安装 dmPython 驱动 (从达梦官网下载)
+### =========================================================================
+
+### [upsertDatabase] 创建达梦数据库连接 - 期望响应 201
+# @name createDamengDb
+PUT {{baseUrl}}/dbs/{{damengDbName}}
+Content-Type: application/json
+
+{
+    "url": "{{damengUrl}}",
+    "dbType": "dameng"
+}
+
+### [getDatabase] 获取达梦数据库详情和元数据 - 期望 200
+# @name getDamengDb
+GET {{baseUrl}}/dbs/{{damengDbName}}
+
+### [executeQuery] 在达梦上执行简单查询 - 期望 200
+# @name executeDamengSimpleQuery
+POST {{baseUrl}}/dbs/{{damengDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT 1 AS id, 'hello dameng' AS message FROM DUAL"
+}
+
+### [executeQuery] 在达梦上查询表信息 - 期望 200
+# @name executeDamengTablesQuery
+POST {{baseUrl}}/dbs/{{damengDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT OWNER, TABLE_NAME FROM ALL_TABLES WHERE ROWNUM <= 10"
+}
+
+### [generateSql] 达梦自然语言查询 - 期望 200
+# @name generateDamengSql
+POST {{baseUrl}}/dbs/{{damengDbName}}/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询所有业务表的列信息"
+}
+
+###############################################################################
+# 错误场景测试
+###############################################################################
+
+### =========================================================================
+### 无效数据库名称测试
+### =========================================================================
+
+### [upsertDatabase] 错误场景: 无效的数据库名称 (包含特殊字符) - 期望 400/422
+# @name upsertInvalidName
+PUT {{baseUrl}}/dbs/test@db!invalid
+Content-Type: application/json
+
+{
+    "url": "{{postgresUrl}}",
+    "dbType": "postgresql"
+}
+
+### =========================================================================
+### 无效 URL 格式测试
+### =========================================================================
+
+### [upsertDatabase] 错误场景: PostgreSQL URL 格式错误 - 期望 400/422
+# @name upsertInvalidPostgresUrl
+PUT {{baseUrl}}/dbs/invalid-postgres-url
+Content-Type: application/json
+
+{
+    "url": "http://localhost:5432/test",
+    "dbType": "postgresql"
+}
+
+### [upsertDatabase] 错误场景: MySQL URL 格式错误 - 期望 400/422
+# @name upsertInvalidMysqlUrl
+PUT {{baseUrl}}/dbs/invalid-mysql-url
+Content-Type: application/json
+
+{
+    "url": "postgresql://localhost:3306/test",
+    "dbType": "mysql"
+}
+
+### [upsertDatabase] 错误场景: Oracle URL 格式错误 - 期望 400/422
+# @name upsertInvalidOracleUrl
+PUT {{baseUrl}}/dbs/invalid-oracle-url
+Content-Type: application/json
+
+{
+    "url": "mysql://localhost:1521/ORCL",
+    "dbType": "oracle"
+}
+
+### [upsertDatabase] 错误场景: 达梦 URL 格式错误 - 期望 400/422
+# @name upsertInvalidDamengUrl
+PUT {{baseUrl}}/dbs/invalid-dameng-url
+Content-Type: application/json
+
+{
+    "url": "oracle://localhost:5236",
+    "dbType": "dameng"
+}
+
+### [upsertDatabase] 错误场景: 空 URL - 期望 422
+# @name upsertEmptyUrl
+PUT {{baseUrl}}/dbs/empty-url-db
+Content-Type: application/json
+
+{
+    "url": "",
+    "dbType": "postgresql"
+}
+
+### [upsertDatabase] 错误场景: 缺少 url 字段 - 期望 422
+# @name upsertMissingUrl
+PUT {{baseUrl}}/dbs/missing-url-db
+Content-Type: application/json
+
+{
+    "dbType": "mysql"
+}
+
+### [upsertDatabase] 错误场景: 无效的 dbType - 期望 422
+# @name upsertInvalidDbType
+PUT {{baseUrl}}/dbs/invalid-dbtype
+Content-Type: application/json
+
+{
+    "url": "postgresql://localhost:5432/test",
+    "dbType": "mongodb"
+}
+
+### [upsertDatabase] 错误场景: 连接失败 (无效主机) - 期望 400
+# @name upsertConnectionFailed
+PUT {{baseUrl}}/dbs/bad-host-db
+Content-Type: application/json
+
+{
+    "url": "postgresql://user:pass@nonexistent-host.invalid:5432/testdb",
+    "dbType": "postgresql"
+}
+
+### =========================================================================
+### 资源不存在测试
+### =========================================================================
+
+### [getDatabase] 错误场景: 数据库不存在 - 期望 404
+# @name getDatabaseNotFound
+GET {{baseUrl}}/dbs/non-existent-database
+
+### [deleteDatabase] 错误场景: 删除不存在的数据库 - 期望 404
+# @name deleteDatabaseNotFound
+DELETE {{baseUrl}}/dbs/non-existent-database
+
+### [executeQuery] 错误场景: 数据库不存在 - 期望 404
+# @name executeQueryDbNotFound
+POST {{baseUrl}}/dbs/non-existent-database/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT 1"
+}
+
+### [generateSql] 错误场景: 数据库不存在 - 期望 404
+# @name generateSqlDbNotFound
+POST {{baseUrl}}/dbs/non-existent-database/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询所有用户"
+}
+
+### =========================================================================
+### SQL 验证错误测试
+### =========================================================================
+
+### [executeQuery] 错误场景: INSERT 语句被拒绝 - 期望 400
+# @name executeInsertRejected
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "INSERT INTO users (name, email) VALUES ('test', 'test@example.com')"
+}
+
+### [executeQuery] 错误场景: UPDATE 语句被拒绝 - 期望 400
+# @name executeUpdateRejected
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "UPDATE users SET name = 'updated' WHERE id = 1"
+}
+
+### [executeQuery] 错误场景: DELETE 语句被拒绝 - 期望 400
+# @name executeDeleteRejected
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "DELETE FROM users WHERE id = 1"
+}
+
+### [executeQuery] 错误场景: DROP 语句被拒绝 - 期望 400
+# @name executeDropRejected
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "DROP TABLE users"
+}
+
+### [executeQuery] 错误场景: SQL 语法错误 - 期望 400/422
+# @name executeSyntaxError
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": "SELEC * FORM users"
+}
+
+### [executeQuery] 错误场景: 空 SQL - 期望 400/422
+# @name executeEmptySQL
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{
+    "sql": ""
+}
+
+### [executeQuery] 错误场景: 缺少 sql 字段 - 期望 422
+# @name executeMissingSql
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query
+Content-Type: application/json
+
+{}
+
+### =========================================================================
+### 自然语言查询错误测试
+### =========================================================================
+
+### [generateSql] 错误场景: 空 prompt - 期望 400/422
+# @name generateSqlEmptyPrompt
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query/natural
+Content-Type: application/json
+
+{
+    "prompt": ""
+}
+
+### [generateSql] 错误场景: 缺少 prompt 字段 - 期望 422
+# @name generateSqlMissingPrompt
+POST {{baseUrl}}/dbs/{{postgresDbName}}/query/natural
+Content-Type: application/json
+
+{}
+
+###############################################################################
+# PostgreSQL 完整工作流测试
+###############################################################################
+
+### =========================================================================
+### 工作流: 创建连接 -> 查看元数据 -> 执行查询 -> 自然语言查询 -> 删除连接
+### =========================================================================
+
+### PostgreSQL 工作流步骤 1: 创建数据库连接
+# @name workflowPostgresCreate
+PUT {{baseUrl}}/dbs/workflow-postgres-db
+Content-Type: application/json
+
+{
+    "url": "{{postgresUrl}}",
+    "dbType": "postgresql"
+}
+
+### PostgreSQL 工作流步骤 2: 获取数据库详情和元数据
+# @name workflowPostgresGetDetail
+GET {{baseUrl}}/dbs/workflow-postgres-db
+
+### PostgreSQL 工作流步骤 3: 执行 SQL 查询
+# @name workflowPostgresExecuteQuery
+POST {{baseUrl}}/dbs/workflow-postgres-db/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY table_name LIMIT 10"
+}
+
+### PostgreSQL 工作流步骤 4: 自然语言生成 SQL
+# @name workflowPostgresGenerateSql
+POST {{baseUrl}}/dbs/workflow-postgres-db/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询数据库中所有用户定义的表和视图"
+}
+
+### PostgreSQL 工作流步骤 5: 删除数据库连接
+# @name workflowPostgresDelete
+DELETE {{baseUrl}}/dbs/workflow-postgres-db
+
+### PostgreSQL 工作流步骤 6: 验证删除成功 - 期望 404
+# @name workflowPostgresVerifyDeleted
+GET {{baseUrl}}/dbs/workflow-postgres-db
+
+###############################################################################
+# MySQL 完整工作流测试
+###############################################################################
+
+### MySQL 工作流步骤 1: 创建数据库连接
+# @name workflowMysqlCreate
+PUT {{baseUrl}}/dbs/workflow-mysql-db
+Content-Type: application/json
+
+{
+    "url": "{{mysqlUrl}}",
+    "dbType": "mysql"
+}
+
+### MySQL 工作流步骤 2: 获取数据库详情和元数据
+# @name workflowMysqlGetDetail
+GET {{baseUrl}}/dbs/workflow-mysql-db
+
+### MySQL 工作流步骤 3: 执行 SQL 查询
+# @name workflowMysqlExecuteQuery
+POST {{baseUrl}}/dbs/workflow-mysql-db/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') ORDER BY TABLE_NAME LIMIT 10"
+}
+
+### MySQL 工作流步骤 4: 自然语言生成 SQL
+# @name workflowMysqlGenerateSql
+POST {{baseUrl}}/dbs/workflow-mysql-db/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "统计每个数据库有多少张表"
+}
+
+### MySQL 工作流步骤 5: 删除数据库连接
+# @name workflowMysqlDelete
+DELETE {{baseUrl}}/dbs/workflow-mysql-db
+
+###############################################################################
+# Oracle 完整工作流测试
+###############################################################################
+
+### Oracle 工作流步骤 1: 创建数据库连接
+# @name workflowOracleCreate
+PUT {{baseUrl}}/dbs/workflow-oracle-db
+Content-Type: application/json
+
+{
+    "url": "{{oracleUrl}}",
+    "dbType": "oracle"
+}
+
+### Oracle 工作流步骤 2: 获取数据库详情和元数据
+# @name workflowOracleGetDetail
+GET {{baseUrl}}/dbs/workflow-oracle-db
+
+### Oracle 工作流步骤 3: 执行 SQL 查询
+# @name workflowOracleExecuteQuery
+POST {{baseUrl}}/dbs/workflow-oracle-db/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT OWNER, TABLE_NAME FROM ALL_TABLES WHERE ROWNUM <= 10 ORDER BY TABLE_NAME"
+}
+
+### Oracle 工作流步骤 4: 自然语言生成 SQL
+# @name workflowOracleGenerateSql
+POST {{baseUrl}}/dbs/workflow-oracle-db/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询当前用户拥有的所有表"
+}
+
+### Oracle 工作流步骤 5: 删除数据库连接
+# @name workflowOracleDelete
+DELETE {{baseUrl}}/dbs/workflow-oracle-db
+
+###############################################################################
+# 达梦完整工作流测试
+###############################################################################
+
+### 达梦工作流步骤 1: 创建数据库连接
+# @name workflowDamengCreate
+PUT {{baseUrl}}/dbs/workflow-dameng-db
+Content-Type: application/json
+
+{
+    "url": "{{damengUrl}}",
+    "dbType": "dameng"
+}
+
+### 达梦工作流步骤 2: 获取数据库详情和元数据
+# @name workflowDamengGetDetail
+GET {{baseUrl}}/dbs/workflow-dameng-db
+
+### 达梦工作流步骤 3: 执行 SQL 查询
+# @name workflowDamengExecuteQuery
+POST {{baseUrl}}/dbs/workflow-dameng-db/query
+Content-Type: application/json
+
+{
+    "sql": "SELECT OWNER, TABLE_NAME FROM ALL_TABLES WHERE ROWNUM <= 10 ORDER BY TABLE_NAME"
+}
+
+### 达梦工作流步骤 4: 自然语言生成 SQL
+# @name workflowDamengGenerateSql
+POST {{baseUrl}}/dbs/workflow-dameng-db/query/natural
+Content-Type: application/json
+
+{
+    "prompt": "查询系统中所有的业务表"
+}
+
+### 达梦工作流步骤 5: 删除数据库连接
+# @name workflowDamengDelete
+DELETE {{baseUrl}}/dbs/workflow-dameng-db
+
+###############################################################################
+# 清理测试数据
+###############################################################################
+
+### 清理: 删除 PostgreSQL 测试数据库
+# @name cleanupPostgresDb
+DELETE {{baseUrl}}/dbs/{{postgresDbName}}
+
+### 清理: 删除 PostgreSQL 默认类型测试数据库
+# @name cleanupPostgresDefaultDb
+DELETE {{baseUrl}}/dbs/postgres-default-type
+
+### 清理: 删除 MySQL 测试数据库
+# @name cleanupMysqlDb
+DELETE {{baseUrl}}/dbs/{{mysqlDbName}}
+
+### 清理: 删除 Oracle 测试数据库
+# @name cleanupOracleDb
+DELETE {{baseUrl}}/dbs/{{oracleDbName}}
+
+### 清理: 删除达梦测试数据库
+# @name cleanupDamengDb
+DELETE {{baseUrl}}/dbs/{{damengDbName}}
+
+### 清理: 验证所有连接已删除
+# @name cleanupVerifyAll
+GET {{baseUrl}}/dbs
